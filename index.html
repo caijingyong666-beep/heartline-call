@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#08060f" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="心跳线" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230e0819'/%3E%3Cpath d='M16 25.5s-8-4.8-8-10.3A4.5 4.5 0 0 1 16 12.4a4.5 4.5 0 0 1 8 2.8c0 5.5-8 10.3-8 10.3z' fill='%23ff7ab8'/%3E%3C/svg%3E" />
+<title>心跳线 · 只属于我们</title>
+<style>
+:root{
+  --ink:#f6f3ff;
+  --dim:#a79ec6;
+  --dim2:#6f678c;
+  --pink:#ff7ab8;
+  --violet:#8b6bff;
+  --cyan:#5ee7ff;
+  --line:rgba(255,255,255,.085);
+  --danger:#ff4d6d;
+  --radius:26px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  margin:0;color:var(--ink);
+  background:
+    radial-gradient(120% 80% at 50% -16%, #23123f 0%, #130b26 34%, #0a0614 62%, #05030b 100%);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Segoe UI",Roboto,sans-serif;
+  display:flex;align-items:center;justify-content:center;
+  min-height:100dvh;overflow:hidden;-webkit-font-smoothing:antialiased;
+}
+
+/* 背景光斑 */
+.aura{position:fixed;inset:-25%;z-index:0;pointer-events:none;filter:blur(90px);opacity:.85}
+.aura i{position:absolute;display:block;border-radius:50%}
+.aura i:nth-child(1){width:46vmax;height:46vmax;left:-6vmax;top:-4vmax;background:radial-gradient(circle,#ff5f9e55,transparent 68%);animation:drift1 22s ease-in-out infinite}
+.aura i:nth-child(2){width:52vmax;height:52vmax;right:-14vmax;bottom:-12vmax;background:radial-gradient(circle,#6b4bff4d,transparent 68%);animation:drift2 27s ease-in-out infinite}
+.aura i:nth-child(3){width:34vmax;height:34vmax;right:8vmax;top:-10vmax;background:radial-gradient(circle,#2fd9ff38,transparent 70%);animation:drift3 19s ease-in-out infinite}
+@keyframes drift1{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(6vmax,4vmax,0)}}
+@keyframes drift2{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(-7vmax,-5vmax,0)}}
+@keyframes drift3{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(-4vmax,6vmax,0)}}
+
+/* 布局 */
+.shell{position:relative;z-index:2;width:min(430px,92vw);max-height:96dvh;display:flex;flex-direction:column}
+.shell::before{
+  content:"";position:absolute;left:6%;right:6%;top:-58px;height:150px;pointer-events:none;z-index:-1;
+  background:radial-gradient(58% 100% at 50% 100%, rgba(255,108,178,.34), transparent 72%);
+  filter:blur(22px);
+}
+.panel{
+  background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.014));
+  border:1px solid var(--line);border-radius:var(--radius);padding:26px 22px 22px;
+  backdrop-filter:blur(26px) saturate(150%);-webkit-backdrop-filter:blur(26px) saturate(150%);
+  box-shadow:0 34px 90px -24px rgba(0,0,0,.92), inset 0 1px 0 rgba(255,255,255,.09);
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+.panel::-webkit-scrollbar{width:0}
+.screen{display:none;animation:fadeUp .38s cubic-bezier(.22,1,.36,1)}
+.screen.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* 品牌 */
+.brand{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;letter-spacing:.02em;margin-bottom:14px}
+.brand .dot{width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,var(--pink),var(--violet));box-shadow:0 0 14px 2px rgba(255,122,184,.6);animation:pulseDot 2.4s ease-in-out infinite}
+@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.82)}}
+.tag{margin-left:auto;font-size:10px;font-weight:700;letter-spacing:.14em;padding:4px 9px;border-radius:999px;color:#ffd7ea;background:linear-gradient(135deg,rgba(255,122,184,.22),rgba(139,107,255,.22));border:1px solid rgba(255,122,184,.3)}
+
+.lead{font-size:22px;line-height:1.42;font-weight:600;margin:0 0 20px;letter-spacing:-.01em;background:linear-gradient(180deg,#ffffff,#cfc4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead .dim{display:block;font-size:13px;font-weight:400;color:var(--dim);margin-top:8px;line-height:1.6;-webkit-text-fill-color:var(--dim)}
+
+/* 表单 */
+.field{display:block;margin-bottom:10px}
+.field>span{display:block;font-size:12px;color:var(--dim);margin-bottom:8px;letter-spacing:.04em}
+.inputwrap{position:relative}
+input[type=password],input[type=text]{
+  width:100%;padding:14px 44px 14px 15px;border-radius:14px;
+  background:rgba(0,0,0,.32);border:1px solid var(--line);
+  color:var(--ink);font-size:15px;font-family:inherit;outline:none;
+  transition:border-color .2s, box-shadow .2s, background .2s;
+}
+input::placeholder{color:var(--dim2)}
+input:focus{border-color:rgba(255,122,184,.55);background:rgba(0,0,0,.45);box-shadow:0 0 0 3px rgba(255,122,184,.11)}
+.ghost-icon{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:10px;background:transparent;color:var(--dim);font-size:14px;cursor:pointer;display:grid;place-items:center}
+.ghost-icon:hover{background:rgba(255,255,255,.06);color:var(--ink)}
+
+.hint{font-size:11.5px;line-height:1.65;color:var(--dim2);margin:8px 0 18px}
+.hint strong{color:var(--dim);font-weight:600}
+.hint.center{text-align:center;margin:16px 0 0}
+
+/* 按钮 */
+.btn{
+  width:100%;padding:14px 16px;border-radius:15px;border:1px solid var(--line);
+  background:rgba(255,255,255,.055);color:var(--ink);
+  font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;
+  transition:transform .16s cubic-bezier(.22,1,.36,1), background .2s, box-shadow .2s, border-color .2s;
+  margin-top:10px;
+}
+.btn:hover{background:rgba(255,255,255,.1);transform:translateY(-1px)}
+.btn:active{transform:translateY(0) scale(.985)}
+.btn.primary{
+  background:linear-gradient(135deg,#ff6fb0,#9a6bff 62%,#6f7dff);
+  border-color:transparent;color:#fff;
+  box-shadow:0 14px 34px -12px rgba(255,95,170,.75), inset 0 1px 0 rgba(255,255,255,.28);
+}
+.btn.primary:hover{box-shadow:0 18px 42px -12px rgba(255,95,170,.9), inset 0 1px 0 rgba(255,255,255,.3)}
+.btn.subtle{background:transparent;color:var(--dim);border-color:transparent;font-weight:500;font-size:13px;margin-top:14px}
+.btn.subtle:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.btn[disabled]{opacity:.45;pointer-events:none}
+
+/* 高级 */
+.adv{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
+.adv summary{font-size:12px;color:var(--dim2);cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;user-select:none;letter-spacing:.03em}
+.adv summary::-webkit-details-marker{display:none}
+.adv summary::before{content:"›";display:inline-block;transition:transform .2s;font-size:14px}
+.adv[open] summary::before{transform:rotate(90deg)}
+.switch{display:flex;align-items:center;gap:10px;margin:14px 0 0;font-size:12.5px;color:var(--dim);cursor:pointer;line-height:1.5}
+.switch input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:999px;background:rgba(255,255,255,.12);position:relative;cursor:pointer;transition:background .22s;flex:none;padding:0;border:0;margin:0}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .22s cubic-bezier(.22,1,.36,1)}
+.switch input:checked{background:linear-gradient(135deg,var(--pink),var(--violet))}
+.switch input:checked::after{transform:translateX(16px)}
+
+/* 文本域 */
+textarea{
+  width:100%;min-height:92px;resize:vertical;padding:12px 13px;border-radius:14px;
+  background:rgba(0,0,0,.34);border:1px solid var(--line);color:var(--ink);
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:11px;line-height:1.5;outline:none;
+  transition:border-color .2s, box-shadow .2s;word-break:break-all;
+}
+textarea:focus{border-color:rgba(139,107,255,.5);box-shadow:0 0 0 3px rgba(139,107,255,.1)}
+textarea::placeholder{color:var(--dim2);font-family:inherit}
+.row{display:flex;gap:9px}
+
+/* 通话界面 */
+.statusbar{display:flex;align-items:center;gap:7px;margin-bottom:20px}
+.badge{font-size:10.5px;font-weight:600;letter-spacing:.03em;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.badge.ok{background:rgba(64,224,168,.13);border-color:rgba(64,224,168,.32);color:#7df0c2}
+.badge.ok::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#3ee0a5;box-shadow:0 0 8px #3ee0a5;margin-right:6px;vertical-align:1px}
+.badge.warn{background:rgba(255,180,60,.13);border-color:rgba(255,180,60,.3);color:#ffc861}
+.badge.dim{margin-left:auto;color:var(--dim2)}
+
+.call{text-align:center;padding-top:24px}
+.orb{position:relative;width:196px;height:196px;margin:14px auto 26px;border-radius:50%;transform:scale(calc(1 + var(--level,0) * .07));transition:transform .1s linear}
+.orb-halo{position:absolute;inset:-13px;border-radius:50%;border:1px solid rgba(255,255,255,.055);box-shadow:0 0 60px -18px rgba(160,120,255,.55)}
+.orb-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,#ff7ab8,#8b6bff,#5ee7ff,#8b6bff,#ff7ab8);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:spin 8s linear infinite;filter:drop-shadow(0 0 14px rgba(139,107,255,.55))}
+@keyframes spin{to{transform:rotate(360deg)}}
+.orb-wave{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(255,122,184,.4);animation:wave 3.4s ease-out infinite;opacity:0}
+.orb-wave + .orb-wave{animation-delay:1.7s;border-color:rgba(94,231,255,.28)}
+@keyframes wave{0%{transform:scale(1);opacity:.75}70%{opacity:.12}100%{transform:scale(1.42);opacity:0}}
+.orb.connecting .orb-wave{animation-duration:1.8s}
+.orb-core{
+  position:absolute;inset:11px;border-radius:50%;
+  background:radial-gradient(circle at 50% 36%,rgba(255,122,184,.30),rgba(139,107,255,.16) 44%,rgba(9,7,18,.94) 76%);
+  display:grid;place-items:center;
+  box-shadow:inset 0 0 52px rgba(139,107,255,.4), 0 0 calc(20px + var(--level,0) * 60px) rgba(255,122,184,.38);
+  transition:box-shadow .1s linear;
+}
+.heart{font-size:50px;line-height:1;color:#ffe3ef;filter:drop-shadow(0 0 20px rgba(255,122,184,.95));animation:beat 2.6s ease-in-out infinite}
+@keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.13)}24%{transform:scale(1)}36%{transform:scale(1.08)}48%{transform:scale(1)}}
+
+.timer{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:42px;font-weight:200;letter-spacing:.08em;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff,#a996e8);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:4px}
+.sas-wrap{margin:20px 0 4px}
+.sas-label{font-size:10.5px;color:var(--dim2);letter-spacing:.09em;margin-bottom:9px}
+.sas{display:inline-flex;gap:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:19px;font-weight:600;color:#e9e2ff}
+.sas span{padding:6px 9px;border-radius:9px;background:rgba(255,255,255,.055);border:1px solid var(--line);min-width:26px;text-align:center}
+
+.controls{display:flex;gap:16px;justify-content:center;margin-top:26px}
+.rbtn{width:62px;height:62px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font-size:22px;cursor:pointer;display:grid;place-items:center;transition:transform .16s cubic-bezier(.22,1,.36,1),background .2s,box-shadow .2s}
+.rbtn:hover{transform:translateY(-2px);background:rgba(255,255,255,.11)}
+.rbtn:active{transform:scale(.94)}
+.rbtn.off{background:rgba(255,77,109,.16);border-color:rgba(255,77,109,.4);color:#ff8fa3}
+.rbtn.hang{background:linear-gradient(135deg,#ff4d6d,#d32b52);border-color:transparent;box-shadow:0 12px 30px -10px rgba(255,77,109,.8)}
+.rbtn svg{width:23px;height:23px;display:block}
+.rbtn .ic-off{display:none}
+.rbtn.off .ic-on{display:none}
+.rbtn.off .ic-off{display:block}
+#btn-hang svg{transform:rotate(135deg)}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:34px;transform:translate(-50%,16px);background:rgba(24,18,40,.94);border:1px solid rgba(255,255,255,.13);color:#fff;font-size:13px;padding:11px 18px;border-radius:14px;backdrop-filter:blur(14px);z-index:99;max-width:84vw;text-align:center;opacity:0;transition:opacity .28s,transform .28s cubic-bezier(.22,1,.36,1);box-shadow:0 18px 44px -14px rgba(0,0,0,.9);pointer-events:none;line-height:1.5}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* 安全说明 */
+.safe-list{margin:14px 0 0;padding:0;list-style:none;font-size:11.5px;line-height:1.7;color:var(--dim2)}
+.safe-list li{position:relative;padding-left:17px;margin-bottom:8px}
+.safe-list li::before{content:"";position:absolute;left:2px;top:7px;width:6px;height:6px;border-radius:50%;background:linear-gradient(135deg,var(--pink),var(--violet))}
+.safe-list b{color:var(--dim);font-weight:600}
+
+@media (max-width:480px){
+  .panel{padding:22px 18px 18px;border-radius:24px}
+  .lead{font-size:18px}
+  .orb{width:172px;height:172px}
+  .timer{font-size:34px}
+  .sas{font-size:17px;gap:6px}
+  .sas span{padding:5px 7px;min-width:22px}
+}
+@media (max-height:720px){
+  .orb{width:150px;height:150px;margin:6px auto 18px}
+  .heart{font-size:34px}
+  .timer{font-size:30px}
+  .sas-wrap{margin:14px 0 2px}
+  .controls{margin-top:18px}
+}
+</style>
+</head>
+<body>
+<div class="aura"><i></i><i></i><i></i></div>
+
+<main class="shell">
+
+  <!-- 首页 -->
+  <section id="s-home" class="panel screen active">
+    <div class="brand"><span class="dot"></span><span>心跳线</span><span class="tag">P2P</span></div>
+
+    <p class="lead">只有你们两个人的加密通话
+      <span class="dim">音频点对点直连，没有任何服务器参与</span>
+    </p>
+
+    <label class="field">
+      <span>通话口令</span>
+      <div class="inputwrap">
+        <input id="psk" type="password" autocomplete="off" placeholder="只有你们知道的一句话" maxlength="64" />
+        <button id="eye" class="ghost-icon" type="button" aria-label="显示口令">◉</button>
+      </div>
+    </label>
+    <p class="hint">双方必须输入<strong>完全相同</strong>的口令。它不会被上传，只用来在你们两台设备之间生成加密密钥。</p>
+
+    <button id="btn-host" class="btn primary">发起通话</button>
+    <button id="btn-join" class="btn">加入通话</button>
+
+    <details class="adv">
+      <summary>高级与安全说明</summary>
+      <label class="switch">
+        <input id="stun" type="checkbox" checked />
+        <span>允许 STUN 探测公网地址（跨网络通话必需）</span>
+      </label>
+      <p class="hint">关闭后只在同一 Wi-Fi 下可用，且浏览器不会向任何外部地址发出请求，是最彻底的私密模式。如果连不上，先试试两个人在同一 Wi-Fi 下、把这里关掉。</p>
+      <ul class="safe-list">
+        <li><b>链路</b>：WebRTC 直连，声音从你到他，中间没有媒体服务器。</li>
+        <li><b>传输层</b>：DTLS-SRTP 强制加密，WebRTC 本身不可关。</li>
+        <li><b>应用层</b>：声音被切成 20ms 一帧，再用 AES-256-GCM 二次加密后才发出。</li>
+        <li><b>密钥</b>：ECDH P-256 协商 + HKDF-SHA256，混入你们的共同口令，没有口令算不出密钥。</li>
+        <li><b>验证</b>：通话界面显示 6 位安全码，两人核对一致就排除了中间人。</li>
+        <li><b>痕迹</b>：无账号、无后端、无日志，除了浏览器本地记住的口令，什么都没留下。</li>
+      </ul>
+    </details>
+  </section>
+
+  <!-- 交换连接信息 -->
+  <section id="s-signal" class="panel screen">
+    <div class="brand"><span class="dot"></span><span id="sig-title">交换连接信息</span></div>
+
+    <div id="sig-out-box">
+      <p class="hint" id="sig-out-hint">把下面这段发给 TA。它只是连接信息，不含任何声音。</p>
+      <textarea id="sig-out" readonly></textarea>
+      <div class="row">
+        <button id="btn-copy-link" class="btn">复制链接</button>
+        <button id="btn-copy-code" class="btn">复制文字</button>
+      </div>
+    </div>
+
+    <div id="sig-in-box">
+      <p class="hint" id="sig-in-hint">粘贴 TA 发回来的那段：</p>
+      <textarea id="sig-in" placeholder="在这里粘贴"></textarea>
+      <button id="btn-connect" class="btn primary">建立加密连接</button>
+    </div>
+
+    <button id="btn-back" class="btn subtle">返回</button>
+  </section>
+
+  <!-- 通话中 -->
+  <section id="s-call" class="panel screen call">
+    <div class="statusbar">
+      <span id="lock-badge" class="badge">正在建立连接</span>
+      <span id="route-badge" class="badge dim">线路探测中</span>
+    </div>
+
+    <div class="orb connecting" id="orb">
+      <div class="orb-halo"></div>
+      <div class="orb-ring"></div>
+      <div class="orb-wave"></div>
+      <div class="orb-wave"></div>
+      <div class="orb-core"><div class="heart">♥</div></div>
+    </div>
+
+    <div class="timer" id="timer">00:00</div>
+
+    <div class="sas-wrap">
+      <div class="sas-label">安全码 · 两个人看到的一样才是安全的</div>
+      <div class="sas" id="sas"><span>–</span><span>–</span><span>–</span><span>–</span><span>–</span><span>–</span></div>
+    </div>
+
+    <div class="controls">
+      <button id="btn-mute" class="rbtn" title="静音" aria-label="静音">
+        <svg class="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10.5v.5a7 7 0 0 0 14 0v-.5"/><path d="M12 18.5V22"/></svg>
+        <svg class="ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10.5v.5a7 7 0 0 0 14 0v-.5"/><path d="M12 18.5V22"/><path d="M3 3l18 18"/></svg>
+      </button>
+      <button id="btn-hang" class="rbtn hang" title="挂断" aria-label="挂断">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>
+      </button>
+    </div>
+
+    <p class="hint center" id="call-hint">等对方接起后会自动开始计时</p>
+  </section>
+
+</main>
+
+<script src="app-core.js"></script>
+<script src="app-audio.js"></script>
+<script src="app-ui.js"></script>
+</body>
+</html>
