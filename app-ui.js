@@ -1,57 +1,36 @@
 /* =========================================================
-   心跳线 · 流程与界面模块
-   发起 / 回答 / 加入 / 事件绑定 / 自检
+   心跳线 · 流程与界面模块（真实实现）
    ========================================================= */
-
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch (e) {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand("copy");
-      ta.remove();
-      return ok;
-    } catch (e2) {
-      return false;
-    }
-  }
-}
-
-function getPsk() {
-  const v = $("#psk").value.trim();
-  if (v.length < 4) {
-    toast("口令至少 4 个字，两个人用同一个");
-    return null;
-  }
-  try { localStorage.setItem("heartline.psk", v); } catch (e) {}
-  return v;
-}
 
 /* ---------------- 发起方 ---------------- */
 
 async function hostStart() {
-  const psk = getPsk();
-  if (!psk) return;
+  const psk = $("#psk").value.trim();
+  if (psk.length < 4) return toast("口令至少 4 个字符，最好是一句只有你们懂的话");
+  localStorage.setItem("heartline.psk", psk);
   primeAudio();
 
-  state.session = nextSession();
+  teardown(false);
   const sess = state.session;
-  state.role = "host";
-  state.psk = psk;
+
+  showScreen("s-signal");
+  $("#sig-title").textContent = "发起通话";
+  $("#sig-out-box").style.display = "";
+  $("#sig-in-box").style.display = "";
+  $("#sig-out").value = "正在生成邀请…";
+  $("#sig-out-hint").textContent = "把下面这段发给 TA。它只是连接信息，不含任何声音。";
+  $("#sig-in-hint").textContent = "TA 回给你一段之后，粘贴到这里：";
+  $("#sig-in").value = "";
 
   try {
+    state.role = "host";
+    state.psk = psk;
     state.kp = await genKeyPair();
-    const pub = await exportPub(state.kp);
+    if (sess !== state.session) return;
 
     const pc = createPC(sess);
     state.pc = pc;
+
     const dc = pc.createDataChannel("hl", { ordered: false, maxRetransmits: 0 });
     bindDC(dc, sess);
 
@@ -60,80 +39,80 @@ async function hostStart() {
     await waitIce(pc, 2800);
     if (sess !== state.session) return;
 
-    const code = encodePack({ v: 1, k: "o", sdp: pc.localDescription.sdp, pub: b64u.enc(pub) });
-    state.outCode = code;
+    const pack = {
+      v: 1,
+      k: "o",
+      sdp: pc.localDescription.sdp,
+      pub: b64u.enc(await exportPub(state.kp)),
+    };
+    state.outCode = encodePack(pack);
 
-    const link = location.origin + location.pathname + location.search + "#" + code;
-    $("#link-out").value = link;
-    $("#code-out").value = code;
-    showScreen("s-signal");
-    $("#sig-title").textContent = "把邀请发给对方";
-    $("#sig-desc").textContent = "对方打开后，会生成一段回信，你把它粘到下面的框里";
-    $("#answer-wrap").classList.remove("hide");
-    $("#reply-wrap").classList.add("hide");
-    $("#waiting").classList.remove("hide");
+    const isFile = location.protocol === "file:";
+    if (!isFile) {
+      $("#sig-out").value = location.origin + location.pathname + location.search + "#" + state.outCode;
+      $("#sig-out-hint").textContent = "把下面这个链接发给 TA，TA 打开就能接上：";
+      $("#btn-copy-link").style.display = "";
+    } else {
+      $("#sig-out").value = state.outCode;
+      $("#sig-out-hint").textContent = "把下面这段发给 TA（本地文件模式没法分享链接）：";
+      $("#btn-copy-link").style.display = "none";
+    }
+    toast("邀请已生成，发给 TA");
   } catch (e) {
     console.error(e);
-    toast("创建失败：" + (e.message || "浏览器不支持"), 4000);
-    teardown(true);
+    toast("生成邀请失败：" + e.message, 4200);
   }
 }
 
-async function hostAcceptAnswer() {
-  const raw = $("#answer-in").value.trim();
-  if (!raw) { toast("先粘贴对方发回来的那段内容"); return; }
+async function hostAcceptAnswer(code) {
   const sess = state.session;
-  let pack;
   try {
-    pack = decodePack(raw);
-  } catch (e) {
-    toast(e.message, 3400);
-    return;
-  }
-  if (pack.k !== "a") { toast("这像是邀请，不是回信"); return; }
-
-  try {
+    const pack = decodePack(code);
+    if (pack.k !== "a") throw new Error("这看起来不是对方的回信");
     state.peerPub = b64u.dec(pack.pub);
     await state.pc.setRemoteDescription({ type: "answer", sdp: pack.sdp });
-    $("#waiting").classList.add("hide");
-    $("#answer-wrap").classList.add("hide");
-    $("#sig-desc").textContent = "正在建立点对点连接…";
+    if (sess !== state.session) return;
+    showScreen("s-call");
+    setLock("", "正在握手…");
+    $("#call-hint").textContent = "正在建立点对点通道…";
   } catch (e) {
     console.error(e);
-    toast("回信无法识别，请让对方重新生成一次", 4000);
+    toast("连接失败：" + e.message, 4200);
   }
 }
 
 /* ---------------- 加入方 ---------------- */
 
-async function guestJoin(raw) {
-  const psk = getPsk();
-  if (!psk) return;
+async function guestJoin(code) {
+  const psk = $("#psk").value.trim();
+  if (psk.length < 4) return toast("请先填一个和对方完全一样的口令");
+  localStorage.setItem("heartline.psk", psk);
   primeAudio();
 
-  let pack;
-  try {
-    pack = decodePack(raw);
-  } catch (e) {
-    toast(e.message, 3400);
-    return;
-  }
-  if (pack.k !== "o") { toast("这不是一段邀请内容"); return; }
-
-  state.session = nextSession();
+  teardown(false);
   const sess = state.session;
-  state.role = "guest";
-  state.psk = psk;
+
+  showScreen("s-signal");
+  $("#sig-title").textContent = "加入通话";
+  $("#sig-out-box").style.display = "none";
+  $("#sig-in-box").style.display = "";
+  $("#sig-in-hint").textContent = "邀请码已识别，点下面按钮生成回信：";
+  $("#sig-in").value = code;
 
   try {
+    const pack = decodePack(code);
+    if (pack.k !== "o") throw new Error("这不是邀请码");
+
+    state.role = "guest";
+    state.psk = psk;
     state.kp = await genKeyPair();
-    const pub = await exportPub(state.kp);
+    state.peerPub = b64u.dec(pack.pub);
+    if (sess !== state.session) return;
 
     const pc = createPC(sess);
     state.pc = pc;
-    pc.ondatachannel = (ev) => {
-      if (sess !== state.session) return;
-      bindDC(ev.channel, sess);
+    pc.ondatachannel = (e) => {
+      if (sess === state.session) bindDC(e.channel, sess);
     };
 
     await pc.setRemoteDescription({ type: "offer", sdp: pack.sdp });
@@ -142,165 +121,197 @@ async function guestJoin(raw) {
     await waitIce(pc, 2800);
     if (sess !== state.session) return;
 
-    state.peerPub = b64u.dec(pack.pub);
-    const code = encodePack({ v: 1, k: "a", sdp: pc.localDescription.sdp, pub: b64u.enc(pub) });
-    state.outCode = code;
+    const out = {
+      v: 1,
+      k: "a",
+      sdp: pc.localDescription.sdp,
+      pub: b64u.enc(await exportPub(state.kp)),
+    };
+    state.outCode = encodePack(out);
 
-    $("#reply-out").value = code;
-    showScreen("s-signal");
-    $("#sig-title").textContent = "把回信发回去";
-    $("#sig-desc").textContent = "把下面这段完整发给对方，等它自己接通";
-    $("#answer-wrap").classList.add("hide");
-    $("#reply-wrap").classList.remove("hide");
-    $("#waiting").classList.remove("hide");
+    $("#sig-out-box").style.display = "";
+    $("#btn-copy-link").style.display = "none";
+    $("#sig-out-hint").textContent = "把下面这段回给对方，他粘贴进去就通了：";
+    $("#sig-out").value = state.outCode;
+    $("#sig-in-hint").textContent = "回信已生成。发出去后等他粘贴，接通会自动跳转。";
+
+    toast("回信已生成，发给 TA");
   } catch (e) {
     console.error(e);
-    toast("连接准备失败：" + (e.message || "请重试"), 4000);
+    toast("加入失败：" + e.message, 4200);
     teardown(true);
+  }
+}
+
+/* ---------------- 复制 ---------------- */
+
+async function copyText(text, okMsg) {
+  if (!text) return toast("还没有内容可以复制");
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(okMsg || "已复制");
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.cssText = "position:fixed;left:-9999px;top:0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      toast(okMsg || "已复制");
+    } catch (err) {
+      toast("复制失败，请长按手动选择");
+    }
+    ta.remove();
   }
 }
 
 /* ---------------- 事件 ---------------- */
 
-function bindEvents() {
-  $("#btn-host").addEventListener("click", hostStart);
-  $("#btn-join").addEventListener("click", () => {
-    const raw = $("#invite-in").value.trim();
-    if (!raw) { toast("先把对方发给你的内容粘进来"); return; }
-    guestJoin(raw);
-  });
-  $("#btn-accept").addEventListener("click", hostAcceptAnswer);
+$("#eye").addEventListener("click", () => {
+  const el = $("#psk");
+  el.type = el.type === "password" ? "text" : "password";
+});
 
-  $("#btn-copy-link").addEventListener("click", async () => {
-    const code = $("#code-out").value;
-    const text = $("#link-out").value || code;
-    if (navigator.share && window.isSecureContext) {
-      try {
-        await navigator.share({ title: "心跳线", text: "点开就是我们的加密通话", url: text });
-        return;
-      } catch (e) {}
+$("#btn-host").addEventListener("click", hostStart);
+$("#btn-join").addEventListener("click", () => {
+  const psk = $("#psk").value.trim();
+  if (psk.length < 4) return toast("请先填一个和对方完全一样的口令");
+  primeAudio();
+  teardown(false);
+  showScreen("s-signal");
+  $("#sig-title").textContent = "加入通话";
+  $("#sig-out-box").style.display = "none";
+  $("#sig-in-box").style.display = "";
+  $("#sig-in-hint").textContent = "把对方发来的邀请粘贴到这里：";
+  $("#sig-in").value = "";
+  setTimeout(() => $("#sig-in").focus(), 260);
+});
+
+$("#btn-connect").addEventListener("click", async () => {
+  const code = $("#sig-in").value.trim();
+  if (!code) return toast("先粘贴对方发来的那段内容");
+  const btn = $("#btn-connect");
+  btn.disabled = true;
+  try {
+    if (state.role === "host" && state.pc) await hostAcceptAnswer(code);
+    else await guestJoin(code);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("#btn-copy-link").addEventListener("click", async () => {
+  const v = $("#sig-out").value;
+  if (!v) return toast("还没有内容可以复制");
+  if (navigator.share && window.isSecureContext && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+    try {
+      await navigator.share({ title: "心跳线", text: "点开就能和我通话", url: v });
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
     }
-    const ok = await copyText(text);
-    toast(ok ? "邀请已复制，发给她吧" : "复制失败，请长按选择复制", 3000);
-  });
+  }
+  copyText(v, "链接已复制，发给 TA 就行");
+});
 
-  $("#btn-copy-reply").addEventListener("click", async () => {
-    const ok = await copyText($("#reply-out").value);
-    toast(ok ? "回信已复制，发回给对方" : "复制失败，请长按选择复制", 3000);
-  });
+$("#btn-copy-code").addEventListener("click", () => {
+  copyText($("#sig-out").value, "已复制，发给 TA 就行");
+});
 
-  $("#btn-copy-code").addEventListener("click", async () => {
-    const ok = await copyText($("#code-out").value);
-    toast(ok ? "已复制" : "复制失败，请长按选择复制");
-  });
+$("#btn-back").addEventListener("click", () => {
+  teardown(true);
+});
 
-  $("#btn-hangup").addEventListener("click", () => {
-    sendCtrl({ t: "bye" });
-    setTimeout(() => teardown(true), 180);
-  });
+$("#btn-mute").addEventListener("click", () => {
+  state.muted = !state.muted;
+  $("#btn-mute").classList.toggle("off", state.muted);
+  if (state.capNode) state.capNode.port.postMessage({ mute: state.muted });
+  toast(state.muted ? "已静音" : "已取消静音", 1200);
+});
 
-  $("#btn-mute").addEventListener("click", () => {
-    state.muted = !state.muted;
-    if (state.capNode) state.capNode.port.postMessage({ mute: state.muted });
-    $("#btn-mute").classList.toggle("off", state.muted);
-    toast(state.muted ? "已静音" : "已开启麦克风", 1500);
-  });
+$("#btn-hang").addEventListener("click", () => {
+  if (state.dc && state.dc.readyState === "open") sendCtrl({ t: "bye" });
+  teardown(true);
+  toast("通话已结束", 1600);
+});
 
-  $("#btn-back").addEventListener("click", () => {
-    sendCtrl({ t: "bye" });
-    setTimeout(() => teardown(true), 120);
-  });
+window.addEventListener("beforeunload", () => {
+  if (state.dc && state.dc.readyState === "open") sendCtrl({ t: "bye" });
+});
 
-  $("#btn-cancel").addEventListener("click", () => teardown(true));
+/* ---------------- 启动 ---------------- */
 
-  $("#btn-adv").addEventListener("click", () => {
-    const p = $("#adv-panel");
-    p.classList.toggle("open");
-    $("#btn-adv").setAttribute("aria-expanded", p.classList.contains("open") ? "true" : "false");
-  });
-
-  $("#psk").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") hostStart();
-  });
-
-  $("#invite-in").addEventListener("input", () => {
-    const v = $("#invite-in").value;
-    if (v.indexOf("HL1") >= 0) {
-      $("#join-hint").textContent = "已识别邀请，点下面的按钮就行";
-    }
-  });
-}
-
-/* ---------------- 自检 ---------------- */
-
-function installDiagnostics() {
-  window.__hl = () => ({
+window.__hl = function () {
+  return {
     role: state.role,
-    connected: !!(state.pc && state.pc.connectionState === "connected"),
-    channel: state.dc ? state.dc.readyState : "none",
+    connected: !!(state.dc && state.dc.readyState === "open"),
     keysReady: !!(state.sendKey && state.recvKey),
     sentFrames: state.seq,
-    recvFrames: state.lastRecvSeq + 1,
+    recvFrames: state.lastRecvSeq,
     decryptFails: state.decryptFails,
     mic: !!state.micStream,
-    audioState: state.audioCtx ? state.audioCtx.state : "none",
-    sampleRate: state.audioCtx ? state.audioCtx.sampleRate : 0,
+    audioState: state.audioCtx ? state.audioCtx.state : null,
+    sampleRate: state.audioCtx ? state.audioCtx.sampleRate : null,
     route: $("#route-badge").textContent,
-    sas: $("#sas").textContent,
-    muted: state.muted,
-  });
+    sas: Array.from(document.querySelectorAll("#sas span")).map((s) => s.textContent).join(""),
+  };
+};
 
-  if (new URLSearchParams(location.search).get("debug") === "1") {
+function boot() {
+  state.session = nextSession();
+
+  const saved = localStorage.getItem("heartline.psk");
+  if (saved) $("#psk").value = saved;
+
+  const hash = decodeURIComponent((location.hash || "").replace(/^#/, "")).trim();
+  if (hash && hash.lastIndexOf("HL1") >= 0) {
+    state.pendingCode = hash;
+    showScreen("s-home");
+    const psk = $("#psk").value.trim();
+    if (psk.length >= 4) {
+      toast("邀请已识别，正在接通…", 1800);
+      setTimeout(() => {
+        document.querySelector(".panel.active").classList.add("active");
+        primeAudio();
+        guestJoin(hash);
+      }, 400);
+    } else {
+      toast("先填口令（要和对方一样），再点「加入通话」", 4200);
+      $("#psk").focus();
+      $("#btn-join").addEventListener(
+        "click",
+        () => {
+          const v = $("#psk").value.trim();
+          if (v.length >= 4 && state.pendingCode) {
+            guestJoin(state.pendingCode);
+            state.pendingCode = null;
+          }
+        },
+        { once: false }
+      );
+    }
+  }
+
+  if (!window.isSecureContext) {
+    console.warn("非安全上下文：麦克风可能被拒绝，请用 http://localhost 或 https 打开");
+  }
+
+  if (/[?&]debug=1/.test(location.search)) {
     setInterval(() => {
-      const d = window.__hl();
       document.documentElement.dataset.hl = JSON.stringify({
-        sent: d.sentFrames,
-        recv: d.recvFrames,
-        fails: d.decryptFails,
-        mic: d.mic,
-        ctx: d.audioState,
-        sr: d.sampleRate,
-        sas: d.sas,
-        route: d.route,
-        conn: d.connected,
-        ch: d.channel,
+        role: state.role,
+        connected: !!(state.dc && state.dc.readyState === "open"),
+        sent: state.seq,
+        recv: state.lastRecvSeq,
+        fails: state.decryptFails,
+        mic: !!state.micStream,
+        ctx: state.audioCtx ? state.audioCtx.state : null,
+        sr: state.audioCtx ? state.audioCtx.sampleRate : null,
+        level: $("#orb").style.getPropertyValue("--level"),
       });
     }, 800);
   }
 }
 
-/* ---------------- 启动 ---------------- */
-
-function boot() {
-  bindEvents();
-  installDiagnostics();
-
-  try {
-    const saved = localStorage.getItem("heartline.psk");
-    if (saved) $("#psk").value = saved;
-  } catch (e) {}
-
-  let pending = "";
-  try {
-    if (location.hash && location.hash.length > 1) {
-      pending = decodeURIComponent(location.hash.slice(1));
-    }
-  } catch (e) {}
-
-  if (pending) {
-    state.pendingCode = pending;
-    $("#invite-in").value = pending;
-    $("#join-hint").textContent = "收到一条邀请，填写同一个口令后点「接通」";
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
-    setTimeout(() => {
-      $("#psk").focus();
-      toast("填好你们约定的口令，就能接通", 4000);
-    }, 420);
-  }
-}
-
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", boot);
-} else {
-  boot();
-}
+boot();
